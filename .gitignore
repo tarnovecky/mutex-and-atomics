@@ -1,0 +1,16 @@
+# Maven build directory
+/target/
+
+# IntelliJ IDEA
+/.idea/
+*.iml
+
+# VS Code
+.vscode/
+
+# Logs
+*.log
+
+# Other system files
+.DS_Store
+
