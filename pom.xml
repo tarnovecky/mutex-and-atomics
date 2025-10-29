@@ -29,7 +29,7 @@
                     <archive>
                         <manifest>
                             <mainClass>
-                                ua.foxminded.dennistarnovecky.futuretimeoutmonitoringdemo.Main</mainClass>
+                                ua.foxminded.dennistarnovecky.simulatingstockmarkettrading.Main</mainClass>
                         </manifest>
                     </archive>
                 </configuration>
