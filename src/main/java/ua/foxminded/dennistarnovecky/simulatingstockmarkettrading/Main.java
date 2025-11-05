@@ -28,7 +28,7 @@ public class Main {
         CountDownLatch latch = new CountDownLatch(brokerCount);
 
         for (int i = 1; i <= brokerCount; i++) {
-            Broker broker = new Broker("Broker-" + i, market, 100, latch);
+            Broker broker = new Broker("Broker-" + i, market, 1000, latch);
             executor.submit(broker);
         }
 
