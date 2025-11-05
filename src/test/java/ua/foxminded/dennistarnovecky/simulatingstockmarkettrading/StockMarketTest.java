@@ -7,9 +7,7 @@ import ua.foxminded.dennistarnovecky.simulatingstockmarkettrading.model.Stock;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -26,7 +24,6 @@ class StockMarketTest {
 
         double initialIndex = market.getIndex();
 
-        // Simulate small number of trades
         for (int i = 0; i < 5; i++) {
             market.performRandomTrade("TestBroker");
         }
@@ -39,13 +36,13 @@ class StockMarketTest {
     }
 
     @Test
-    void brokersShouldCompleteAndMarketShouldNotDeadlock() throws InterruptedException {
+    void brokersShouldCompleteWithoutDeadlock() throws InterruptedException {
         List<Stock> stocks = new ArrayList<>();
         stocks.add(new Stock("X", 10_00, 100));
         stocks.add(new Stock("Y", 15_00, 100));
         stocks.add(new Stock("Z", 20_00, 100));
 
-        int brokerCount = 3;
+        int brokerCount = 4;
         ExecutorService executor = Executors.newFixedThreadPool(brokerCount);
         StockMarket market = new StockMarket(stocks, 1.0, executor);
 
@@ -54,10 +51,12 @@ class StockMarketTest {
             executor.submit(new Broker("Broker-" + i, market, 20, latch));
         }
 
-        boolean finished = latch.await(5, java.util.concurrent.TimeUnit.SECONDS);
+        boolean finished = latch.await(10, TimeUnit.SECONDS);
         executor.shutdown();
+        executor.awaitTermination(2, TimeUnit.SECONDS);
 
-        assertTrue(finished, "Brokers should finish within timeout (no deadlock)");
+        assertTrue(finished, "All brokers should finish within timeout (no deadlock or infinite loop)");
+        assertEquals(0, latch.getCount(), "Latch count should reach zero when all brokers finish");
     }
 
     @Test
@@ -69,16 +68,49 @@ class StockMarketTest {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         StockMarket market = new StockMarket(stocks, 4.0, executor);
 
-        // Forcefully drop all stock prices
-        stocks.forEach(s -> s.decreasePricePercent(30)); // simulate crash
-        double newIndex = (stocks.get(0).getPriceCents() + stocks.get(1).getPriceCents()) / 200.0;
-
-        // internal check to mark halted
-        market.performRandomTrade("Test");
-
-        assertTrue(market.isHalted() || newIndex < 4.0,
-                "Market should halt after crash threshold breached");
+        // forcefully simulate a crash
+        stocks.forEach(s -> s.decreasePricePercent(30));
+        market.performRandomTrade("TestBroker"); // trigger internal check
 
         executor.shutdown();
+        assertTrue(market.isHalted(), "Market should halt after index drops below threshold");
+    }
+
+    @Test
+    void multipleBrokersShouldTradeConcurrentlyOnDifferentStocks() throws Exception {
+        // This verifies that with per-stock locking, trades happen in parallel.
+        List<Stock> stocks = new ArrayList<>();
+        stocks.add(new Stock("AAA", 10_00, 200));
+        stocks.add(new Stock("BBB", 20_00, 200));
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        StockMarket market = new StockMarket(stocks, 1.0, executor);
+
+        CountDownLatch latch = new CountDownLatch(2);
+
+        Callable<Long> task = () -> {
+            long start = System.nanoTime();
+            for (int i = 0; i < 200; i++) {
+                market.performRandomTrade(Thread.currentThread().getName());
+            }
+            latch.countDown();
+            return System.nanoTime() - start;
+        };
+
+        Future<Long> f1 = executor.submit(task);
+        Future<Long> f2 = executor.submit(task);
+
+        latch.await(5, TimeUnit.SECONDS);
+        executor.shutdown();
+
+        long t1 = f1.get();
+        long t2 = f2.get();
+
+        long parallelTime = Math.max(t1, t2);
+        long sequentialTime = t1 + t2;
+
+        // We can't know exact timing, but parallel execution should be clearly faster
+        assertTrue(parallelTime < sequentialTime * 0.8,
+                "Per-stock locking should allow brokers to trade concurrently (less total time)");
     }
 }

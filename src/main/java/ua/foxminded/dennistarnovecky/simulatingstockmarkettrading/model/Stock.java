@@ -1,11 +1,13 @@
 package ua.foxminded.dennistarnovecky.simulatingstockmarkettrading.model;
 
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
 
 public class Stock {
     private final String name;
     private final AtomicInteger priceCents;
     private final AtomicInteger availableShares;
+    private final ReentrantLock lock = new ReentrantLock();
 
     public Stock(String name, int initialPriceCents, int initialQuantity) {
         this.name = name;
@@ -23,6 +25,10 @@ public class Stock {
 
     public int getAvailableShares() {
         return availableShares.get();
+    }
+
+    public ReentrantLock getLock() {
+        return lock;
     }
 
     public void increasePricePercent(double percent) {
@@ -47,8 +53,7 @@ public class Stock {
             if (current < amount) {
                 return false;
             }
-            int updated = current - amount;
-            if (availableShares.compareAndSet(current, updated)) {
+            if (availableShares.compareAndSet(current, current - amount)) {
                 return true;
             }
         }
